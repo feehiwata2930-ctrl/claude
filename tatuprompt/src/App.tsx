@@ -227,15 +227,6 @@ export default function App() {
                   })}
                 </div>
               </Section>
-              <Section title="Detalhes extras (opcional)">
-                <textarea
-                  value={sel.extra}
-                  onChange={(e) => update('extra', e.target.value)}
-                  placeholder="Ex.: referência de outro tatuador, detalhe específico do cliente, texto ou nome a incluir..."
-                  rows={3}
-                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 outline-none focus:border-pink-500"
-                />
-              </Section>
             </div>
           )}
 
@@ -299,6 +290,18 @@ export default function App() {
               </div>
             </div>
           )}
+
+          <div className="mt-6 border-t border-zinc-800 pt-4">
+            <Section title="Detalhes extras (opcional, disponível em qualquer etapa)">
+              <textarea
+                value={sel.extra}
+                onChange={(e) => update('extra', e.target.value)}
+                placeholder="Digite aqui: referência de outro tatuador, detalhe específico do cliente, texto ou nome a incluir..."
+                rows={3}
+                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 outline-none focus:border-pink-500"
+              />
+            </Section>
+          </div>
         </div>
 
         <div className="mt-4 flex items-center justify-between">
