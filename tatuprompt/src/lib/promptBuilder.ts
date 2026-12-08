@@ -10,36 +10,57 @@ import {
   SHADING_TECHNIQUES,
   SUBJECTS,
   TONAL_PRESETS,
+  type PromptOption,
 } from './promptData'
 
 export interface PromptSelections {
   subjectId: string | null
+  subjectCustom: string
   elementIds: string[]
+  elementsCustom: string
   placementId: string
+  placementCustom: string
   aspectId: string | null // null = usa o padrão do local do corpo
   framingId: string
+  framingCustom: string
   styleId: string
+  styleCustom: string
   lightingId: string
+  lightingCustom: string
   tonalId: string
+  tonalCustom: string
   moodId: string
+  moodCustom: string
   shadingId: string
+  shadingCustom: string
   avoidIds: string[]
+  avoidCustom: string
   extra: string
 }
 
 export function defaultSelections(): PromptSelections {
   return {
     subjectId: null,
+    subjectCustom: '',
     elementIds: [],
+    elementsCustom: '',
     placementId: PLACEMENTS[0].id,
+    placementCustom: '',
     aspectId: null,
     framingId: FRAMINGS[1].id,
+    framingCustom: '',
     styleId: REALISM_STYLES[1].id,
+    styleCustom: '',
     lightingId: LIGHTING[0].id,
+    lightingCustom: '',
     tonalId: TONAL_PRESETS[0].id,
+    tonalCustom: '',
     moodId: MOODS[0].id,
+    moodCustom: '',
     shadingId: SHADING_TECHNIQUES[0].id,
+    shadingCustom: '',
     avoidIds: AVOID_OPTIONS.filter((a) => a.defaultOn).map((a) => a.id),
+    avoidCustom: '',
     extra: '',
   }
 }
@@ -48,10 +69,46 @@ function findById<T extends { id: string }>(list: T[], id: string | null): T | u
   return list.find((item) => item.id === id)
 }
 
+/** Resolve um campo de escolha única: texto digitado pelo usuário tem prioridade sobre o chip escolhido. */
+function resolveOption(list: PromptOption[], id: string | null, custom: string): { pt: string; en: string } | null {
+  const trimmed = custom.trim()
+  if (trimmed) return { pt: trimmed, en: trimmed }
+  const found = findById(list, id)
+  return found ? { pt: found.pt, en: found.en } : null
+}
+
+function resolvePlacement(sel: PromptSelections): { pt: string; en: string; preposition: string; aspectId: string } {
+  const trimmed = sel.placementCustom.trim()
+  if (trimmed) {
+    return { pt: trimmed, en: trimmed, preposition: `em ${trimmed}`, aspectId: sel.aspectId ?? ASPECT_RATIOS[0].id }
+  }
+  const found = findById(PLACEMENTS, sel.placementId) ?? PLACEMENTS[0]
+  return { pt: found.pt, en: found.en, preposition: found.preposition, aspectId: sel.aspectId ?? found.aspectId }
+}
+
+function resolveTonal(sel: PromptSelections): { pt: string; ptDetail: string; enDetail: string } {
+  const trimmed = sel.tonalCustom.trim()
+  if (trimmed) return { pt: 'Tonalidade personalizada', ptDetail: trimmed, enDetail: trimmed }
+  const found = findById(TONAL_PRESETS, sel.tonalId) ?? TONAL_PRESETS[0]
+  return { pt: found.pt, ptDetail: found.ptDetail, enDetail: found.enDetail }
+}
+
+function splitCustomList(custom: string): string[] {
+  return custom
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
+
+function resolveMulti(list: PromptOption[], ids: string[], custom: string): { pt: string[]; en: string[] } {
+  const chosen = ids.map((id) => findById(list, id)).filter((o): o is PromptOption => !!o)
+  const extra = splitCustomList(custom)
+  return { pt: [...chosen.map((o) => o.pt.toLowerCase()), ...extra], en: [...chosen.map((o) => o.en), ...extra] }
+}
+
 export function resolveAspect(sel: PromptSelections): string {
   if (sel.aspectId) return sel.aspectId
-  const placement = findById(PLACEMENTS, sel.placementId)
-  return placement?.aspectId ?? ASPECT_RATIOS[0].id
+  return resolvePlacement(sel).aspectId
 }
 
 export interface PromptResult {
@@ -61,27 +118,24 @@ export interface PromptResult {
 }
 
 export function buildPrompt(sel: PromptSelections): PromptResult | null {
-  const subject = findById(SUBJECTS, sel.subjectId)
+  const subject = resolveOption(SUBJECTS, sel.subjectId, sel.subjectCustom)
   if (!subject) return null
 
-  const placement = findById(PLACEMENTS, sel.placementId) ?? PLACEMENTS[0]
-  const framing = findById(FRAMINGS, sel.framingId) ?? FRAMINGS[0]
-  const style = findById(REALISM_STYLES, sel.styleId) ?? REALISM_STYLES[0]
-  const lighting = findById(LIGHTING, sel.lightingId) ?? LIGHTING[0]
-  const tonal = findById(TONAL_PRESETS, sel.tonalId) ?? TONAL_PRESETS[0]
-  const mood = findById(MOODS, sel.moodId) ?? MOODS[0]
-  const shading = findById(SHADING_TECHNIQUES, sel.shadingId) ?? SHADING_TECHNIQUES[0]
-  const elements = sel.elementIds.map((id) => findById(SECONDARY_ELEMENTS, id)).filter((e): e is NonNullable<typeof e> => !!e)
-  const avoids = sel.avoidIds.map((id) => findById(AVOID_OPTIONS, id)).filter((a): a is NonNullable<typeof a> => !!a)
+  const placement = resolvePlacement(sel)
+  const framing = resolveOption(FRAMINGS, sel.framingId, sel.framingCustom) ?? FRAMINGS[0]
+  const style = resolveOption(REALISM_STYLES, sel.styleId, sel.styleCustom) ?? REALISM_STYLES[0]
+  const lighting = resolveOption(LIGHTING, sel.lightingId, sel.lightingCustom) ?? LIGHTING[0]
+  const tonal = resolveTonal(sel)
+  const mood = resolveOption(MOODS, sel.moodId, sel.moodCustom) ?? MOODS[0]
+  const shading = resolveOption(SHADING_TECHNIQUES, sel.shadingId, sel.shadingCustom) ?? SHADING_TECHNIQUES[0]
+  const elements = resolveMulti(SECONDARY_ELEMENTS, sel.elementIds, sel.elementsCustom)
+  const avoids = resolveMulti(AVOID_OPTIONS, sel.avoidIds, sel.avoidCustom)
   const aspect = findById(ASPECT_RATIOS, resolveAspect(sel)) ?? ASPECT_RATIOS[0]
-
-  const elementsEn = elements.map((e) => e.en)
-  const elementsPt = elements.map((e) => e.pt.toLowerCase())
 
   const mjParts = [
     'black and grey realism tattoo design',
     subject.en,
-    ...elementsEn,
+    ...elements.en,
     framing.en,
     style.en,
     lighting.en,
@@ -91,13 +145,13 @@ export function buildPrompt(sel: PromptSelections): PromptResult | null {
     `designed for ${placement.en} placement, clean composition suitable for tattooing`,
   ]
   if (sel.extra.trim()) mjParts.push(sel.extra.trim())
-  const noList = avoids.map((a) => a.en).join(', ')
+  const noList = avoids.en.join(', ')
   const midjourney = `${mjParts.join(', ')} --ar ${aspect.mj} --style raw --v 6.1${noList ? ` --no ${noList}` : ''}`
 
   const chatgptParts: string[] = []
   chatgptParts.push(
     `Crie uma imagem de referência para tatuagem realista em preto e cinza (sem nenhuma cor), com o seguinte conceito: ${subject.pt.toLowerCase()}${
-      elementsPt.length ? `, combinando elementos como ${elementsPt.join(', ')}` : ''
+      elements.pt.length ? `, combinando elementos como ${elements.pt.join(', ')}` : ''
     }.`,
   )
   chatgptParts.push(`Composição: ${framing.pt.toLowerCase()}, pensada para aplicação ${placement.preposition}.`)
@@ -106,7 +160,7 @@ export function buildPrompt(sel: PromptSelections): PromptResult | null {
   chatgptParts.push(`Sombreamento: ${shading.pt.toLowerCase()}.`)
   chatgptParts.push(`Atmosfera: ${mood.pt.toLowerCase()}.`)
   chatgptParts.push(`Tonalidade: ${tonal.ptDetail}`)
-  if (avoids.length) chatgptParts.push(`Evite: ${avoids.map((a) => a.pt.toLowerCase()).join(', ')}.`)
+  if (avoids.pt.length) chatgptParts.push(`Evite: ${avoids.pt.join(', ')}.`)
   if (sel.extra.trim()) chatgptParts.push(sel.extra.trim())
   chatgptParts.push(
     'A imagem deve funcionar como referência técnica para um tatuador reproduzir com agulha: priorize contornos definidos e transições de sombra realistas, sem elementos que a técnica de tatuagem em preto e cinza não consiga reproduzir.',
@@ -133,10 +187,11 @@ function pickRandomSubset<T>(list: T[], min: number, max: number): T[] {
   return picked
 }
 
-/** Sorteia uma combinação inteira, evitando repetir exatamente a anterior. */
+/** Sorteia uma combinação inteira, evitando repetir exatamente a anterior. Limpa os campos digitados. */
 export function randomSelections(previous: PromptSelections | null): PromptSelections {
   for (let attempt = 0; attempt < 5; attempt++) {
     const candidate: PromptSelections = {
+      ...defaultSelections(),
       subjectId: pickRandom(SUBJECTS).id,
       elementIds: pickRandomSubset(SECONDARY_ELEMENTS, 0, 3).map((e) => e.id),
       placementId: pickRandom(PLACEMENTS).id,
@@ -147,7 +202,6 @@ export function randomSelections(previous: PromptSelections | null): PromptSelec
       tonalId: pickRandom(TONAL_PRESETS).id,
       moodId: pickRandom(MOODS).id,
       shadingId: pickRandom(SHADING_TECHNIQUES).id,
-      avoidIds: AVOID_OPTIONS.filter((a) => a.defaultOn).map((a) => a.id),
       extra: previous?.extra ?? '',
     }
     const signature = (s: PromptSelections) => `${s.subjectId}|${s.placementId}|${s.styleId}|${s.tonalId}|${s.moodId}`
@@ -156,27 +210,27 @@ export function randomSelections(previous: PromptSelections | null): PromptSelec
   return { ...defaultSelections(), subjectId: pickRandom(SUBJECTS).id }
 }
 
-/** Sorteia só um campo específico, mantendo o resto da combinação. */
+/** Sorteia só um campo específico, mantendo o resto da combinação e limpando o texto digitado nesse campo. */
 export function randomizeField(sel: PromptSelections, field: keyof PromptSelections): PromptSelections {
   switch (field) {
     case 'subjectId':
-      return { ...sel, subjectId: pickRandom(SUBJECTS).id }
+      return { ...sel, subjectId: pickRandom(SUBJECTS).id, subjectCustom: '' }
     case 'elementIds':
-      return { ...sel, elementIds: pickRandomSubset(SECONDARY_ELEMENTS, 1, 3).map((e) => e.id) }
+      return { ...sel, elementIds: pickRandomSubset(SECONDARY_ELEMENTS, 1, 3).map((e) => e.id), elementsCustom: '' }
     case 'placementId':
-      return { ...sel, placementId: pickRandom(PLACEMENTS).id }
+      return { ...sel, placementId: pickRandom(PLACEMENTS).id, placementCustom: '' }
     case 'framingId':
-      return { ...sel, framingId: pickRandom(FRAMINGS).id }
+      return { ...sel, framingId: pickRandom(FRAMINGS).id, framingCustom: '' }
     case 'styleId':
-      return { ...sel, styleId: pickRandom(REALISM_STYLES).id }
+      return { ...sel, styleId: pickRandom(REALISM_STYLES).id, styleCustom: '' }
     case 'lightingId':
-      return { ...sel, lightingId: pickRandom(LIGHTING).id }
+      return { ...sel, lightingId: pickRandom(LIGHTING).id, lightingCustom: '' }
     case 'tonalId':
-      return { ...sel, tonalId: pickRandom(TONAL_PRESETS).id }
+      return { ...sel, tonalId: pickRandom(TONAL_PRESETS).id, tonalCustom: '' }
     case 'moodId':
-      return { ...sel, moodId: pickRandom(MOODS).id }
+      return { ...sel, moodId: pickRandom(MOODS).id, moodCustom: '' }
     case 'shadingId':
-      return { ...sel, shadingId: pickRandom(SHADING_TECHNIQUES).id }
+      return { ...sel, shadingId: pickRandom(SHADING_TECHNIQUES).id, shadingCustom: '' }
     default:
       return sel
   }

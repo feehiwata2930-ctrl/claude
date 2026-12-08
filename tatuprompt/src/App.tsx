@@ -33,7 +33,7 @@ export default function App() {
   const [copied, setCopied] = useState<string | null>(null)
 
   const result = useMemo(() => buildPrompt(sel), [sel])
-  const canAdvanceFromTheme = !!sel.subjectId
+  const canAdvanceFromTheme = !!sel.subjectId || sel.subjectCustom.trim() !== ''
 
   function update<K extends keyof PromptSelections>(key: K, value: PromptSelections[K]) {
     setSel((s) => ({ ...s, [key]: value }))
@@ -132,24 +132,51 @@ export default function App() {
         <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-4 sm:p-6">
           {step === 0 && (
             <div className="space-y-6">
-              <Section title="Qual é o tema principal?" onShuffle={() => shuffleField('subjectId')}>
-                <Chips options={SUBJECTS} selected={sel.subjectId ? [sel.subjectId] : []} onToggle={(id) => update('subjectId', id)} />
-              </Section>
+              <FieldWithCustom
+                title="Qual é o tema principal?"
+                options={SUBJECTS}
+                selectedId={sel.subjectId}
+                custom={sel.subjectCustom}
+                onSelect={(id) => update('subjectId', id)}
+                onCustom={(v) => update('subjectCustom', v)}
+                onShuffle={() => shuffleField('subjectId')}
+                placeholder="Ou digite o seu tema (ex.: anjo caído chorando, pantera numa árvore...)"
+              />
               <Section title="Elementos complementares (opcional, escolha quantos quiser)" onShuffle={() => shuffleField('elementIds')}>
                 <Chips options={SECONDARY_ELEMENTS} selected={sel.elementIds} onToggle={toggleElement} multi />
+                <input
+                  value={sel.elementsCustom}
+                  onChange={(e) => update('elementsCustom', e.target.value)}
+                  placeholder="Ou digite outros elementos, separados por vírgula..."
+                  className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 outline-none focus:border-pink-500"
+                />
               </Section>
-              {!canAdvanceFromTheme && <p className="text-xs text-amber-400">Escolha um tema para continuar.</p>}
+              {!canAdvanceFromTheme && <p className="text-xs text-amber-400">Escolha ou digite um tema para continuar.</p>}
             </div>
           )}
 
           {step === 1 && (
             <div className="space-y-6">
-              <Section title="Onde vai ser tatuado?" onShuffle={() => shuffleField('placementId')}>
-                <Chips options={PLACEMENTS} selected={[sel.placementId]} onToggle={(id) => update('placementId', id)} />
-              </Section>
-              <Section title="Enquadramento" onShuffle={() => shuffleField('framingId')}>
-                <Chips options={FRAMINGS} selected={[sel.framingId]} onToggle={(id) => update('framingId', id)} />
-              </Section>
+              <FieldWithCustom
+                title="Onde vai ser tatuado?"
+                options={PLACEMENTS}
+                selectedId={sel.placementId}
+                custom={sel.placementCustom}
+                onSelect={(id) => update('placementId', id)}
+                onCustom={(v) => update('placementCustom', v)}
+                onShuffle={() => shuffleField('placementId')}
+                placeholder="Ou digite o local (ex.: atrás da orelha, pescoço...)"
+              />
+              <FieldWithCustom
+                title="Enquadramento"
+                options={FRAMINGS}
+                selectedId={sel.framingId}
+                custom={sel.framingCustom}
+                onSelect={(id) => update('framingId', id)}
+                onCustom={(v) => update('framingCustom', v)}
+                onShuffle={() => shuffleField('framingId')}
+                placeholder="Ou digite como quer enquadrar..."
+              />
               <Section title="Proporção da imagem">
                 <p className="mb-2 text-xs text-zinc-500">
                   Padrão sugerido pelo local do corpo:{' '}
@@ -173,20 +200,37 @@ export default function App() {
 
           {step === 2 && (
             <div className="space-y-6">
-              <Section title="Subestilo de realismo" onShuffle={() => shuffleField('styleId')}>
-                <Chips options={REALISM_STYLES} selected={[sel.styleId]} onToggle={(id) => update('styleId', id)} />
-              </Section>
-              <Section title="Iluminação" onShuffle={() => shuffleField('lightingId')}>
-                <Chips options={LIGHTING} selected={[sel.lightingId]} onToggle={(id) => update('lightingId', id)} />
-              </Section>
+              <FieldWithCustom
+                title="Subestilo de realismo"
+                options={REALISM_STYLES}
+                selectedId={sel.styleId}
+                custom={sel.styleCustom}
+                onSelect={(id) => update('styleId', id)}
+                onCustom={(v) => update('styleCustom', v)}
+                onShuffle={() => shuffleField('styleId')}
+                placeholder="Ou digite o estilo que quer..."
+              />
+              <FieldWithCustom
+                title="Iluminação"
+                options={LIGHTING}
+                selectedId={sel.lightingId}
+                custom={sel.lightingCustom}
+                onSelect={(id) => update('lightingId', id)}
+                onCustom={(v) => update('lightingCustom', v)}
+                onShuffle={() => shuffleField('lightingId')}
+                placeholder="Ou digite como quer a luz..."
+              />
               <Section title="Tonalidade e contraste" onShuffle={() => shuffleField('tonalId')}>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {TONAL_PRESETS.map((t) => {
-                    const active = sel.tonalId === t.id
+                    const active = !sel.tonalCustom.trim() && sel.tonalId === t.id
                     return (
                       <button
                         key={t.id}
-                        onClick={() => update('tonalId', t.id)}
+                        onClick={() => {
+                          update('tonalId', t.id)
+                          update('tonalCustom', '')
+                        }}
                         className={`rounded-xl border p-3 text-left text-sm transition ${
                           active ? 'border-pink-500 bg-pink-500/10 text-zinc-100' : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-600'
                         }`}
@@ -197,18 +241,39 @@ export default function App() {
                     )
                   })}
                 </div>
+                <textarea
+                  value={sel.tonalCustom}
+                  onChange={(e) => update('tonalCustom', e.target.value)}
+                  placeholder="Ou descreva sua própria tonalidade (ex.: sombras bem marcadas só no contorno, resto bem claro...)"
+                  rows={2}
+                  className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 outline-none focus:border-pink-500"
+                />
               </Section>
             </div>
           )}
 
           {step === 3 && (
             <div className="space-y-6">
-              <Section title="Atmosfera" onShuffle={() => shuffleField('moodId')}>
-                <Chips options={MOODS} selected={[sel.moodId]} onToggle={(id) => update('moodId', id)} />
-              </Section>
-              <Section title="Técnica de sombreamento" onShuffle={() => shuffleField('shadingId')}>
-                <Chips options={SHADING_TECHNIQUES} selected={[sel.shadingId]} onToggle={(id) => update('shadingId', id)} />
-              </Section>
+              <FieldWithCustom
+                title="Atmosfera"
+                options={MOODS}
+                selectedId={sel.moodId}
+                custom={sel.moodCustom}
+                onSelect={(id) => update('moodId', id)}
+                onCustom={(v) => update('moodCustom', v)}
+                onShuffle={() => shuffleField('moodId')}
+                placeholder="Ou digite a atmosfera que quer..."
+              />
+              <FieldWithCustom
+                title="Técnica de sombreamento"
+                options={SHADING_TECHNIQUES}
+                selectedId={sel.shadingId}
+                custom={sel.shadingCustom}
+                onSelect={(id) => update('shadingId', id)}
+                onCustom={(v) => update('shadingCustom', v)}
+                onShuffle={() => shuffleField('shadingId')}
+                placeholder="Ou digite a técnica que quer..."
+              />
               <Section title="Evitar no resultado">
                 <div className="flex flex-wrap gap-2">
                   {AVOID_OPTIONS.map((a) => {
@@ -226,6 +291,12 @@ export default function App() {
                     )
                   })}
                 </div>
+                <input
+                  value={sel.avoidCustom}
+                  onChange={(e) => update('avoidCustom', e.target.value)}
+                  placeholder="Ou digite outras coisas a evitar, separadas por vírgula..."
+                  className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 outline-none focus:border-pink-500"
+                />
               </Section>
             </div>
           )}
@@ -340,6 +411,46 @@ function Section({ title, onShuffle, children }: { title: string; onShuffle?: ()
       </div>
       {children}
     </div>
+  )
+}
+
+function FieldWithCustom({
+  title,
+  options,
+  selectedId,
+  custom,
+  onSelect,
+  onCustom,
+  onShuffle,
+  placeholder,
+}: {
+  title: string
+  options: PromptOption[]
+  selectedId: string | null
+  custom: string
+  onSelect: (id: string) => void
+  onCustom: (value: string) => void
+  onShuffle?: () => void
+  placeholder?: string
+}) {
+  const customActive = custom.trim() !== ''
+  return (
+    <Section title={title} onShuffle={onShuffle}>
+      <Chips
+        options={options}
+        selected={customActive ? [] : selectedId ? [selectedId] : []}
+        onToggle={(id) => {
+          onSelect(id)
+          onCustom('')
+        }}
+      />
+      <input
+        value={custom}
+        onChange={(e) => onCustom(e.target.value)}
+        placeholder={placeholder ?? 'Ou digite o seu...'}
+        className="mt-2 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-200 outline-none focus:border-pink-500"
+      />
+    </Section>
   )
 }
 
